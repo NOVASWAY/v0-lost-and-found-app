@@ -1,4 +1,4 @@
-import withPWA from "@ducanh2912/next-pwa";
+import withPWA, { runtimeCaching } from "@ducanh2912/next-pwa";
 
 /** @type {import('next').NextConfig} */
 const securityHeaders = [
@@ -40,10 +40,22 @@ const nextConfig = {
   },
 }
 
+// This app is fully dynamic and authenticated: HTML/RSC responses carry a
+// per-request CSP nonce and per-user data, so the service worker must never
+// cache navigations or API responses. Serving a cached navigation from a
+// previous deployment left long-lived tabs/PWAs referencing purged chunks
+// (dead buttons, no hydration). Keep only static-asset runtime caching.
+const NO_CACHE_RUNTIME = new Set(["apis", "pages", "pages-rsc", "pages-rsc-prefetch", "start-url"])
+
 const pwaConfig = withPWA({
   dest: "public",
-  cacheOnFrontEndNav: true,
+  cacheOnFrontEndNav: false,
+  cacheStartUrl: false,
+  dynamicStartUrl: false,
   reloadOnOnline: true,
+  workboxOptions: {
+    runtimeCaching: runtimeCaching.filter((entry) => !NO_CACHE_RUNTIME.has(entry.options?.cacheName)),
+  },
   disable: process.env.NODE_ENV === "development",
 });
 

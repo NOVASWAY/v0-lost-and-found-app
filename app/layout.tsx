@@ -8,6 +8,7 @@ import { Toaster } from "@/components/ui/toaster"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AuthProvider } from "@/lib/auth-context"
 import { NavigationWrapper } from "@/components/navigation-wrapper"
+import { SwUpdateReloader } from "@/components/sw-update-reloader"
 import { getSiteUrl } from "@/lib/site-url"
 
 export const dynamic = "force-dynamic"
@@ -124,6 +125,7 @@ export default async function RootLayout({
           </AuthProvider>
         </ThemeProvider>
         <Analytics />
+        <SwUpdateReloader />
       </body>
     </html>
   )
