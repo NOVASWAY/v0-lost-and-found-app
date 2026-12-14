@@ -107,4 +107,22 @@ describe("getClientIdentifier", () => {
     const id = getClientIdentifier(makeRequest({}))
     expect(id).toBe("ip:unknown")
   })
+
+  it("ignores the session cookie when useSession is false (login/logout keying)", () => {
+    const token = signAccessToken({ sub: "c123456789012345678901234", role: "user", username: "u", name: "U", tokenVersion: 0 })
+    const id = getClientIdentifier(makeRequest({ "x-real-ip": "203.0.113.9" }, { auth_token: token }), {
+      useSession: false,
+    })
+    expect(id).toBe("ip:203.0.113.9")
+  })
+
+  it("rejects a spoofed non-IP header value instead of using it as a key", () => {
+    const id = getClientIdentifier(makeRequest({ "x-real-ip": "not-an-ip<script>" }))
+    expect(id).toBe("ip:unknown")
+  })
+
+  it("rejects an oversized IP header value", () => {
+    const id = getClientIdentifier(makeRequest({ "x-real-ip": "1".repeat(100) }))
+    expect(id).toBe("ip:unknown")
+  })
 })

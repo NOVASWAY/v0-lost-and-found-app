@@ -5,7 +5,7 @@ import { changePasswordSchema, validateAndSanitize } from "@/lib/validation"
 import { rateLimit, getClientIdentifier } from "@/lib/rate-limit"
 import { requireAuth } from "@/lib/auth-middleware"
 import { assertSameOrigin, readJsonBody } from "@/lib/security"
-import { signAccessToken } from "@/lib/jwt"
+import { AUTH_COOKIE_NAME, SESSION_TTL_SECONDS, signAccessToken } from "@/lib/jwt"
 
 export async function POST(request: NextRequest) {
   try {
@@ -58,21 +58,40 @@ export async function POST(request: NextRequest) {
     const hashedPassword = await hashPassword(newPassword)
 
     // Bump tokenVersion to revoke every existing session (other devices/browsers).
-    const updatedUser = await prisma.user.update({
-      where: { id: userId },
+    //
+    // Conditional on the tokenVersion we just read: two concurrent requests that
+    // both passed the password check must not both increment it. Without the
+    // guard, both responses issue cookies with different versions and the one
+    // that arrives last can be stale, logging the user straight back out.
+    const { count } = await prisma.user.updateMany({
+      where: { id: userId, tokenVersion: user.tokenVersion },
       data: { password: hashedPassword, tokenVersion: { increment: 1 } },
     })
 
-    // Add audit log
-    await prisma.auditLog.create({
-      data: {
-        type: "user_password_changed",
-        action: "Password changed",
-        details: "User password updated",
-        severity: "info",
-        userId: user.id,
-      },
-    })
+    if (count === 0) {
+      return NextResponse.json(
+        { error: "Password was changed by another request. Please sign in again." },
+        { status: 409 }
+      )
+    }
+
+    const nextTokenVersion = user.tokenVersion + 1
+
+    // Best-effort audit: a logging failure must not turn a completed password
+    // change into a 500 that makes the user retry (and fail the old password).
+    try {
+      await prisma.auditLog.create({
+        data: {
+          type: "user_password_changed",
+          action: "Password changed",
+          details: "User password updated",
+          severity: "info",
+          userId: user.id,
+        },
+      })
+    } catch (auditError) {
+      console.error("Password change audit write failed:", auditError)
+    }
 
     // Issue a fresh cookie carrying the new tokenVersion so the current session
     // stays active while all previously issued tokens are now invalid.
@@ -81,17 +100,19 @@ export async function POST(request: NextRequest) {
       role: user.role,
       username: user.username,
       name: user.name,
-      tokenVersion: updatedUser.tokenVersion,
+      tokenVersion: nextTokenVersion,
     })
 
     const response = NextResponse.json({ message: "Password changed successfully" })
-    response.cookies.set("auth_token", newToken, {
+    response.cookies.set(AUTH_COOKIE_NAME, newToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 8, // 8 hours
+      maxAge: SESSION_TTL_SECONDS,
     })
+    response.headers.set("Cache-Control", "no-store, max-age=0")
+    response.headers.set("Pragma", "no-cache")
 
     return response
   } catch (error) {

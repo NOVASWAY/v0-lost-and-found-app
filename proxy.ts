@@ -79,6 +79,7 @@ export async function proxy(request: NextRequest) {
     // or deleted account loses privileged page access immediately rather than for
     // the remainder of the (up to 8h) token lifetime.
     let currentRole: string | null = null
+    let lookupFailed = false
     if (payload && prisma) {
       try {
         const user = await withDbRetry(() =>
@@ -92,8 +93,21 @@ export async function proxy(request: NextRequest) {
         }
       } catch {
         // DB unavailable — deny privileged access rather than granting by default.
-        currentRole = null
+        lookupFailed = true
       }
+    }
+
+    if (lookupFailed) {
+      // The cookie may well be valid; we just cannot verify it right now.
+      // Redirecting to /login would loop (the client still holds an optimistic
+      // session and bounces straight back), so surface a retryable error.
+      const outage = new NextResponse("Session verification temporarily unavailable.", {
+        status: 503,
+        headers: response.headers,
+      })
+      outage.headers.set("Cache-Control", "no-store")
+      outage.headers.set("Retry-After", "5")
+      return outage
     }
 
     const isAdmin = currentRole === "admin"
@@ -107,8 +121,30 @@ export async function proxy(request: NextRequest) {
       (isMemberPath && !isAuthed)
     ) {
       const url = request.nextUrl.clone()
-      url.pathname = "/login"
       url.search = ""
+
+      // A signed-in user who lacks the role must NOT be sent to /login: the
+      // login page redirects authenticated users onward, so ?next=/admin would
+      // bounce between /login and /admin forever. Send them to their own
+      // landing page instead.
+      if (isAuthed) {
+        url.pathname =
+          currentRole === "admin"
+            ? "/admin"
+            : currentRole === "volunteer"
+              ? "/volunteer/dashboard"
+              : "/dashboard"
+        return NextResponse.redirect(url)
+      }
+
+      // Remember where the anonymous user was headed so login can return them
+      // there. The login page validates this is a same-origin path (and that
+      // the role may access it) before using it.
+      url.pathname = "/login"
+      const destination = `${pathname}${request.nextUrl.search}`
+      if (destination !== "/login") {
+        url.searchParams.set("next", destination)
+      }
       return NextResponse.redirect(url)
     }
   }

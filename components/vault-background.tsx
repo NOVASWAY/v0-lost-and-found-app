@@ -11,6 +11,31 @@ type VaultBackgroundProps = {
   showParticles?: boolean
 }
 
+// Deterministic PRNG: particles must render identically on the server and the
+// client, otherwise React reports a hydration mismatch on every load.
+function mulberry32(seed: number) {
+  return () => {
+    seed |= 0
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const PARTICLE_STYLES = Array.from({ length: 12 }, (_, i) => {
+  const rand = mulberry32(i * 2654435761 + 17)
+  return {
+    left: `${5 + rand() * 90}%`,
+    top: `${5 + rand() * 90}%`,
+    width: `${3 + rand() * 5}px`,
+    height: `${3 + rand() * 5}px`,
+    "--dx": `${-30 + rand() * 60}vw`,
+    "--dy": `${-40 + rand() * 80}vh`,
+    "--dur": `${12 + rand() * 10}s`,
+  }
+})
+
 export function VaultBackground({
   children,
   className,
@@ -19,18 +44,8 @@ export function VaultBackground({
 }: VaultBackgroundProps) {
   const prefersReduced = useReducedMotion()
 
-  const particleStyles = Array.from({ length: 12 }).map(() => ({
-    left: `${5 + Math.random() * 90}%`,
-    top: `${5 + Math.random() * 90}%`,
-    width: `${3 + Math.random() * 5}px`,
-    height: `${3 + Math.random() * 5}px`,
-    "--dx": `${-30 + Math.random() * 60}vw`,
-    "--dy": `${-40 + Math.random() * 80}vh`,
-    "--dur": `${12 + Math.random() * 10}s`,
-  }))
-
   return (
-    <div className={cn("vault-bg", className)}>
+    <div className={cn("vault-bg", intensity === "cinematic" && "vault-bg--cinematic", className)}>
       {/* Ambient color wash */}
       <div className="vault-bg__wash" aria-hidden="true" />
       {/* Subtle grid */}
@@ -55,7 +70,7 @@ export function VaultBackground({
       {/* Optional particle field */}
       {showParticles && !prefersReduced && (
         <div className="vault-bg__particles" aria-hidden="true">
-          {particleStyles.map((style, i) => (
+          {PARTICLE_STYLES.map((style, i) => (
             <div
               key={i}
               className="vault-bg__particle"
@@ -65,7 +80,10 @@ export function VaultBackground({
           ))}
         </div>
       )}
-      <div className="relative z-10">{children}</div>
+      {/* Children are rendered without a positioned wrapper: pages place their
+          own absolute decorations (starfields, HUDs, toggles) and those must
+          resolve against the full-page container, not the content box. */}
+      <div className="contents">{children}</div>
     </div>
   )
 }

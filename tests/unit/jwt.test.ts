@@ -89,6 +89,42 @@ describe("jwt", () => {
     expect(verifyAccessToken(missingTokenVersion)).toBeNull()
   })
 
+  it("rejects a token whose header advertises alg=none even with a valid HMAC", () => {
+    const header = base64UrlEncode(JSON.stringify({ alg: "none", typ: "JWT" }))
+    const body = base64UrlEncode(
+      JSON.stringify({ ...payload, iat: now, exp: now + 3600 })
+    )
+    const data = `${header}.${body}`
+    const sig = crypto
+      .createHmac("sha256", GOOD_SECRET)
+      .update(data)
+      .digest("base64")
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "")
+    expect(verifyAccessToken(`${data}.${sig}`)).toBeNull()
+  })
+
+  it("rejects a token issued in the future beyond the clock-skew allowance", () => {
+    const future = forgeToken(
+      { ...payload, iat: now + 3600, exp: now + 7200 },
+      GOOD_SECRET
+    )
+    expect(verifyAccessToken(future)).toBeNull()
+  })
+
+  it("rejects an oversized token before parsing it", () => {
+    expect(verifyAccessToken("a".repeat(5000))).toBeNull()
+  })
+
+  it("rejects a non-integer tokenVersion", () => {
+    const bad = forgeToken(
+      { ...payload, iat: now, exp: now + 3600, tokenVersion: 1.5 },
+      GOOD_SECRET
+    )
+    expect(verifyAccessToken(bad)).toBeNull()
+  })
+
   it("rejects a validly signed token with a non-numeric exp", () => {
     const bad = forgeToken({ ...payload, exp: "soon", iat: now, tokenVersion: 3 }, GOOD_SECRET)
     expect(verifyAccessToken(bad)).toBeNull()

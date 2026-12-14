@@ -9,7 +9,7 @@ vi.mock("../../lib/db", () => ({
 }))
 
 import { prisma } from "../../lib/db"
-import { requireAuth, requireAdmin, requireAdminOrVolunteer, getAuthenticatedUser } from "../../lib/auth-middleware"
+import { requireAuth, requireAdmin, requireAdminOrVolunteer, getAuthenticatedUser, SessionBackendError } from "../../lib/auth-middleware"
 import { signAccessToken } from "../../lib/jwt"
 
 const GOOD_SECRET = "unit-test-secret-4f6a91d2c3e5b7a8d0f1e2b3c4d5e6f7"
@@ -84,6 +84,13 @@ describe("getAuthenticatedUser", () => {
     expect(user?.id).toBe(normal.id)
     expect(user?.role).toBe("user")
   })
+
+  it("throws SessionBackendError when the lookup fails (so callers can answer 503)", async () => {
+    findUnique.mockRejectedValue(new Error("db down"))
+    await expect(
+      getAuthenticatedUser(makeRequest({ token: tokenFor(normal) }))
+    ).rejects.toBeInstanceOf(SessionBackendError)
+  })
 })
 
 describe("requireAuth", () => {
@@ -110,6 +117,12 @@ describe("requireAuth", () => {
     const result = await requireAuth(makeRequest({ token: tokenFor(normal) }))
     expect("user" in result).toBe(true)
     if ("user" in result) expect(result.user.role).toBe("user")
+  })
+
+  it("returns 503 (retryable) instead of 401 when the DB is unavailable", async () => {
+    findUnique.mockRejectedValue(new Error("db down"))
+    const res = (await requireAuth(makeRequest({ token: tokenFor(normal) }))) as Response
+    expect(res.status).toBe(503)
   })
 })
 
