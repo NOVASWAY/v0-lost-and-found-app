@@ -309,7 +309,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
           <div className={cn(
             "relative w-full h-full rounded-full border-[6px] sm:border-8 shadow-2xl transition-all duration-1000 overflow-hidden",
             "dark:bg-gradient-to-br dark:from-slate-900 dark:via-slate-800 dark:to-slate-950 dark:border-slate-950",
-            "bg-gradient-to-br from-zinc-600 via-zinc-500 to-zinc-700 border-zinc-800",
+            "bg-gradient-to-br from-zinc-400 via-zinc-300 to-zinc-500 border-zinc-600",
             doorOpen && "brightness-150"
           )}>
             {/* Brushed steel texture */}
@@ -345,7 +345,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
                     className={cn(
                       "absolute w-2.5 h-2.5 sm:w-3 sm:h-3 md:w-3.5 md:h-3.5 rounded-full shadow-xl",
                       "dark:bg-slate-500 dark:ring-1 dark:ring-slate-400",
-                      "bg-zinc-600 ring-1 ring-zinc-500"
+                      "bg-zinc-500 ring-1 ring-zinc-400"
                     )}
                     style={{
                       left: `${x}%`,
@@ -366,7 +366,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
                     className={cn(
                       "absolute w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full",
                       "dark:bg-slate-600",
-                      "bg-zinc-700"
+                      "bg-zinc-600"
                     )}
                     style={{
                       left: `${x}%`,
@@ -383,7 +383,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
               <div className={cn(
                 "relative w-24 h-24 sm:w-28 sm:h-28 md:w-32 md:h-32 lg:w-36 lg:h-36 rounded-full border-[3px] sm:border-4 shadow-inner",
                 "dark:bg-gradient-to-br dark:from-slate-700 dark:via-slate-800 dark:to-slate-900 dark:border-slate-950",
-                "bg-gradient-to-br from-zinc-500 via-zinc-600 to-zinc-700 border-zinc-800"
+                "bg-gradient-to-br from-zinc-300 via-zinc-400 to-zinc-500 border-zinc-600"
               )}>
                 {/* Dial numbers ring */}
                 <div 
@@ -431,7 +431,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
                 <div className={cn(
                   "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-full border-[2px] sm:border-3 shadow-xl",
                   "dark:bg-gradient-to-br dark:from-slate-800 dark:via-slate-900 dark:to-slate-950 dark:border-slate-950",
-                  "bg-gradient-to-br from-zinc-600 via-zinc-700 to-zinc-800 border-zinc-900"
+                  "bg-gradient-to-br from-zinc-400 via-zinc-500 to-zinc-600 border-zinc-700"
                 )}>
                   <div className={cn(
                     "absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-5 sm:h-6 md:h-7 rounded-full shadow-lg",
@@ -452,7 +452,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
               <div className={cn(
                 "w-14 h-2.5 sm:w-16 sm:h-3 md:w-20 md:h-3.5 lg:w-24 lg:h-4 rounded-full border-[2px] sm:border-3 transition-all duration-300",
                 "dark:bg-gradient-to-br dark:from-slate-700 dark:to-slate-900 dark:border-slate-950",
-                "bg-gradient-to-br from-zinc-600 to-zinc-800 border-zinc-900",
+                "bg-gradient-to-br from-zinc-400 to-zinc-600 border-zinc-700",
                 isActive && isStrong && "dark:bg-gradient-to-br dark:from-green-600 dark:to-green-800 dark:border-green-950",
                 isActive && isStrong && "bg-gradient-to-br from-green-500 to-green-700 border-green-800"
               )}>
@@ -467,7 +467,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
                 <div className={cn(
                   "absolute -top-1 sm:-top-1.5 left-1/2 -translate-x-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 md:w-5 md:h-5 rounded-full border-[2px] sm:border-3 transition-all duration-300 shadow-xl",
                   "dark:bg-gradient-to-br dark:from-slate-600 dark:to-slate-800 dark:border-slate-950",
-                  "bg-gradient-to-br from-zinc-500 to-zinc-700 border-zinc-800",
+                  "bg-gradient-to-br from-zinc-300 to-zinc-500 border-zinc-600",
                   isActive && isStrong && "dark:bg-gradient-to-br dark:from-green-500 dark:to-green-700 dark:border-green-950",
                   isActive && isStrong && "bg-gradient-to-br from-green-400 to-green-600 border-green-700"
                 )} />
@@ -478,7 +478,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
             <div className={cn(
               "absolute bottom-1.5 left-1/2 -translate-x-1/2 w-14 sm:w-16 md:w-20 h-1 rounded-full",
               "dark:bg-slate-950",
-              "bg-zinc-800"
+              "bg-zinc-600"
             )}>
               <div 
                 className={cn(
@@ -508,18 +508,21 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
             )} />
           </div>
 
-          {/* 3D depth effect - side of door */}
-          <div 
-            className={cn(
-              "absolute top-0 left-full w-5 sm:w-6 md:w-8 lg:w-10 h-full rounded-r-full",
-              "dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-950",
-              "bg-gradient-to-br from-zinc-700 to-zinc-900"
-            )}
-            style={{
-              transform: 'rotateY(90deg)',
-              transformOrigin: 'left center'
-            }}
-          />
+          {/* 3D depth effect - side of door. Only meaningful while the door is
+              swinging open; when closed it renders as a stray dark sliver. */}
+          {doorOpen && (
+            <div
+              className={cn(
+                "absolute top-0 left-full w-5 sm:w-6 md:w-8 lg:w-10 h-full rounded-r-full",
+                "dark:bg-gradient-to-br dark:from-slate-900 dark:to-slate-950",
+                "bg-gradient-to-br from-zinc-400 to-zinc-600"
+              )}
+              style={{
+                transform: 'rotateY(90deg)',
+                transformOrigin: 'left center'
+              }}
+            />
+          )}
         </div>
 
         {/* Dramatic light rays when unlocking */}
@@ -559,7 +562,7 @@ export function RubiksSafe({ isActive, passwordLength, isUnlocking = false, clas
           <div className={cn(
             "absolute -bottom-2 left-1/2 -translate-x-1/2 w-3/4 h-4 blur-xl rounded-full",
             "dark:bg-black/30",
-            "bg-black/20"
+            "bg-black/10"
           )} />
         )}
       </div>

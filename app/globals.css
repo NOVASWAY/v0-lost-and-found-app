@@ -235,6 +235,46 @@
 }
 
 /* ──────────────────────────────────────────────
+   Cinematic surface — login vault door
+   ────────────────────────────────────────────── */
+
+@keyframes cinematic-star-drift {
+  0% { transform: translate3d(0, 0, 0); opacity: var(--star-opacity, 0.4); }
+  50% { opacity: calc(var(--star-opacity, 0.4) * 0.3); }
+  100% { transform: translate3d(var(--drift-x, 0), var(--drift-y, -40vh), 0); opacity: 0; }
+}
+@keyframes cinematic-aurora {
+  0%, 100% { transform: translate3d(-4%, -2%, 0) scale(1); opacity: 0.55; }
+  50% { transform: translate3d(5%, 3%, 0) scale(1.14); opacity: 0.9; }
+}
+@keyframes cinematic-glow-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
+}
+@keyframes cinematic-scan-sweep {
+  0% { top: -2%; opacity: 0; }
+  8% { opacity: 1; }
+  92% { opacity: 1; }
+  100% { top: 102%; opacity: 0; }
+}
+@keyframes cinematic-shake {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-9px); }
+  30% { transform: translateX(8px); }
+  45% { transform: translateX(-6px); }
+  60% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+  90% { transform: translateX(2px); }
+}
+@keyframes cinematic-scale-in {
+  from { opacity: 0; transform: scale(0.9) translateY(14px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes cinematic-ring {
+  to { transform: rotate(360deg); }
+}
+
+/* ──────────────────────────────────────────────
    Utility animation classes
    ────────────────────────────────────────────── */
 
@@ -249,6 +289,10 @@
 .animate-float { animation: var(--animate-float); }
 .animate-marquee { animation: var(--animate-marquee); }
 .animate-spin-slow { animation: spin-slow 4s linear infinite; }
+.animate-cinematic-scale-in { animation: cinematic-scale-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-cinematic-shake { animation: cinematic-shake 0.55s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+.animate-cinematic-scan-sweep { animation: cinematic-scan-sweep 7s linear infinite; }
+.animate-cinematic-ring { animation: cinematic-ring 18s linear infinite; }
 
 /* Stagger delays */
 .delay-1 { animation-delay: 50ms; }
@@ -363,6 +407,25 @@
     radial-gradient(ellipse 50% 35% at 88% 88%, oklch(var(--accent) / 0.1), transparent 50%),
     radial-gradient(ellipse 45% 45% at 50% 50%, oklch(1 0 0 / 0.04), transparent 60%);
 }
+
+/* Cinematic variant: deeper vignette + a stronger central light so the login
+   card reads as the one illuminated object in the room. */
+.vault-bg--cinematic::before {
+  background:
+    radial-gradient(ellipse 55% 45% at 50% 38%, oklch(var(--primary) / 0.14), transparent 62%),
+    radial-gradient(ellipse 60% 40% at 8% 8%, oklch(var(--primary) / 0.2), transparent 55%),
+    radial-gradient(ellipse 50% 35% at 92% 92%, oklch(var(--accent) / 0.16), transparent 50%),
+    radial-gradient(ellipse 80% 80% at 50% 50%, transparent 55%, oklch(var(--foreground) / 0.06) 100%);
+}
+.dark .vault-bg--cinematic::before {
+  background:
+    radial-gradient(ellipse 55% 45% at 50% 36%, oklch(var(--primary) / 0.2), transparent 62%),
+    radial-gradient(ellipse 60% 40% at 12% 12%, oklch(var(--primary) / 0.24), transparent 55%),
+    radial-gradient(ellipse 50% 35% at 88% 88%, oklch(var(--accent) / 0.12), transparent 50%),
+    radial-gradient(ellipse 85% 85% at 50% 50%, transparent 45%, oklch(0 0 0 / 0.45) 100%);
+}
+.vault-bg--cinematic .vault-bg__orb { opacity: 0.38; }
+.vault-bg--cinematic .vault-bg__grid { opacity: 0.07; }
 
 .vault-bg__grid {
   @apply absolute inset-0 -z-10 pointer-events-none opacity-[0.045] bg-[linear-gradient(oklch(var(--foreground)_/_.07)_1px,transparent_1px),linear-gradient(90deg,oklch(var(--foreground)_/_.07)_1px,transparent_1px)] bg-[size:48px_48px];

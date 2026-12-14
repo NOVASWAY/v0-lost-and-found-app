@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db"
 import { comparePassword } from "@/lib/db"
 import { loginSchema, validateAndSanitize } from "@/lib/validation"
 import { rateLimit, resetRateLimit, getClientIdentifier } from "@/lib/rate-limit"
-import { signAccessToken } from "@/lib/jwt"
+import { AUTH_COOKIE_NAME, SESSION_TTL_SECONDS, signAccessToken } from "@/lib/jwt"
 import { assertSameOrigin, readJsonBody } from "@/lib/security"
 
 // A valid bcrypt hash of a throwaway string. Used to equalize the bcrypt timing
@@ -13,89 +13,118 @@ const DUMMY_PASSWORD_HASH =
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
 const MAX_LOGIN_FAILURES = 5
+const IP_WINDOW_MS = 60 * 1000
+const MAX_IP_ATTEMPTS = 5
+
+// Auth responses are per-user and must never be cached by a browser, proxy, or
+// CDN. Without this, a shared cache could replay one user's session payload.
+function noStore(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "no-store, max-age=0")
+  response.headers.set("Pragma", "no-cache")
+  return response
+}
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return noStore(NextResponse.json(body, { status, headers }))
+}
+
+function retryAfterSeconds(resetTime: number): string {
+  return String(Math.max(1, Math.ceil((resetTime - Date.now()) / 1000)))
+}
 
 export async function POST(request: NextRequest) {
   try {
     // CSRF: only accept login attempts originating from this site.
     if (!assertSameOrigin(request)) {
-      return NextResponse.json({ error: "Forbidden - Cross-site request rejected" }, { status: 403 })
+      return json({ error: "Forbidden - Cross-site request rejected" }, 403)
     }
 
     // Rate limiting - stricter for login (5 attempts per minute per client).
-    const clientId = getClientIdentifier(request)
-    const rateLimitResult = await rateLimit(clientId, { windowMs: 60000, maxRequests: 5 })
+    // Always keyed on IP: a pre-existing session cookie must not grant a
+    // separate login bucket that bypasses the per-IP throttle.
+    const clientId = getClientIdentifier(request, { useSession: false })
+    const rateLimitResult = await rateLimit(clientId, {
+      windowMs: IP_WINDOW_MS,
+      maxRequests: MAX_IP_ATTEMPTS,
+    })
 
     if (!rateLimitResult.allowed) {
-      return NextResponse.json(
+      return json(
         { error: "Too many login attempts. Please try again later." },
+        429,
         {
-          status: 429,
-          headers: {
-            "X-RateLimit-Limit": "5",
-            "X-RateLimit-Remaining": "0",
-            "X-RateLimit-Reset": new Date(rateLimitResult.resetTime).toISOString(),
-          },
+          "X-RateLimit-Limit": String(MAX_IP_ATTEMPTS),
+          "X-RateLimit-Remaining": "0",
+          "X-RateLimit-Reset": new Date(rateLimitResult.resetTime).toISOString(),
+          "Retry-After": retryAfterSeconds(rateLimitResult.resetTime),
         }
       )
     }
 
     const jsonBody = await readJsonBody(request)
     if (!jsonBody.ok) {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 })
+      return json({ error: "Invalid JSON body" }, 400)
     }
     const body = jsonBody.data
     const validation = validateAndSanitize(loginSchema, body)
 
     if (!validation.success) {
-      return NextResponse.json({ error: validation.error }, { status: 400 })
+      return json({ error: validation.error }, 400)
     }
 
     const { username, password } = validation.data
 
-    // Production-only: Use database for authentication
     if (!prisma) {
-      return NextResponse.json(
-        { error: "Database connection unavailable" },
-        { status: 503 }
-      )
+      return json({ error: "Database connection unavailable" }, 503)
     }
 
     // Account lockout: after MAX_LOGIN_FAILURES failed attempts within the
     // window, the account is locked until the window elapses. Keyed on the
-    // username (not IP) so distributed brute-force from many IPs is throttled.
-    const lockoutKey = `login-fail:${username}`
+    // (normalized) username rather than IP so distributed brute-force from many
+    // IPs is still throttled.
+    const lockoutKey = `login-fail:${username.toLowerCase()}`
     const lockoutCheck = await rateLimit(lockoutKey, {
       windowMs: LOGIN_WINDOW_MS,
       maxRequests: MAX_LOGIN_FAILURES,
     })
     if (!lockoutCheck.allowed) {
-      await prisma.auditLog.create({
-        data: {
-          type: "login",
-          action: "Login blocked",
-          details: `Login for '${username}' blocked by lockout until ${new Date(lockoutCheck.resetTime).toISOString()}`,
-          severity: "warning",
-        },
-      })
-      return NextResponse.json(
+      try {
+        await prisma.auditLog.create({
+          data: {
+            type: "login",
+            action: "Login blocked",
+            details: `Login for '${username}' blocked by lockout until ${new Date(lockoutCheck.resetTime).toISOString()}`,
+            severity: "warning",
+          },
+        })
+      } catch (auditError) {
+        console.error("Login audit write failed:", auditError)
+      }
+      return json(
         {
           error: `Account temporarily locked. Try again after ${new Date(lockoutCheck.resetTime).toLocaleTimeString()}.`,
         },
-        { status: 429 }
+        429,
+        { "Retry-After": retryAfterSeconds(lockoutCheck.resetTime) }
       )
     }
 
     const recordFailure = async () => {
       // Do not record whether the username existed — that would recreate
       // account enumeration in the audit trail even though the HTTP body is generic.
-      await prisma.auditLog.create({
-        data: {
-          type: "login",
-          action: "Login failed",
-          details: `Failed login attempt for '${username}'`,
-          severity: "warning",
-        },
-      })
+      try {
+        await prisma.auditLog.create({
+          data: {
+            type: "login",
+            action: "Login failed",
+            details: `Failed login attempt for '${username}'`,
+            severity: "warning",
+          },
+        })
+      } catch (auditError) {
+        // Auditing must never change the outcome of a login attempt.
+        console.error("Login audit write failed:", auditError)
+      }
     }
 
     try {
@@ -110,22 +139,27 @@ export async function POST(request: NextRequest) {
 
       if (!user || !isValidPassword) {
         await recordFailure()
-        return NextResponse.json({ error: "Invalid credentials" }, { status: 401 })
+        return json({ error: "Invalid credentials" }, 401)
       }
 
       // Clear the failed-attempt counter on success.
       await resetRateLimit(lockoutKey)
 
-      // Add audit log for successful login
-      await prisma.auditLog.create({
-        data: {
-          type: "login",
-          action: "User logged in",
-          details: `User '${user.username}' (${user.role}) logged in successfully`,
-          severity: "info",
-          userId: user.id,
-        },
-      })
+      // Add audit log for successful login. Best-effort: a failed audit write
+      // must not deny a user a valid session.
+      try {
+        await prisma.auditLog.create({
+          data: {
+            type: "login",
+            action: "User logged in",
+            details: `User '${user.username}' (${user.role}) logged in successfully`,
+            severity: "info",
+            userId: user.id,
+          },
+        })
+      } catch (auditError) {
+        console.error("Login audit write failed:", auditError)
+      }
 
       const accessToken = signAccessToken({
         sub: user.id,
@@ -152,40 +186,39 @@ export async function POST(request: NextRequest) {
         updatedAt: user.updatedAt,
       }
 
-      // The access token is delivered ONLY via an httpOnly cookie so it can never be
-      // read or stored by client-side JavaScript (mitigates token theft via XSS).
-      const response = NextResponse.json(
+      const response = json(
         {
           user: safeUser,
+          // Lets the client schedule its idle timeout against the real session
+          // lifetime instead of guessing.
+          expiresAt: new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString(),
           message: "Login successful",
         },
+        200,
         {
-          headers: {
-            "X-RateLimit-Limit": "5",
-            "X-RateLimit-Remaining": rateLimitResult.remaining.toString(),
-            "X-RateLimit-Reset": new Date(rateLimitResult.resetTime).toISOString(),
-          },
+          "X-RateLimit-Limit": String(MAX_IP_ATTEMPTS),
+          "X-RateLimit-Remaining": rateLimitResult.remaining.toString(),
+          "X-RateLimit-Reset": new Date(rateLimitResult.resetTime).toISOString(),
         }
       )
 
-      response.cookies.set("auth_token", accessToken, {
+      // The access token is delivered ONLY via an httpOnly cookie so it can never be
+      // read or stored by client-side JavaScript (mitigates token theft via XSS).
+      response.cookies.set(AUTH_COOKIE_NAME, accessToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
         path: "/",
-        maxAge: 60 * 60 * 8, // 8 hours
+        maxAge: SESSION_TTL_SECONDS,
       })
 
       return response
     } catch (dbError) {
       console.error("Database error during login:", dbError)
-      return NextResponse.json(
-        { error: "Database error during authentication" },
-        { status: 503 }
-      )
+      return json({ error: "Database error during authentication" }, 503)
     }
   } catch (error) {
     console.error("Login error:", error)
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+    return json({ error: "Internal server error" }, 500)
   }
 }

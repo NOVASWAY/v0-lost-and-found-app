@@ -28,7 +28,9 @@ const attachmentSchema = z.object({
 // User validation schemas
 export const loginSchema = z.object({
   username: z.string().min(3).max(50).trim(),
-  password: z.string().min(1),
+  // Bounded so a multi-megabyte credential string cannot be used to burn CPU in
+  // bcrypt or JSON parsing. bcrypt itself only reads the first 72 bytes.
+  password: z.string().min(1).max(200),
 })
 
 export const passwordStrengthSchema = z.string()
@@ -51,7 +53,7 @@ export const updateUserSchema = z.object({
 })
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1),
+  currentPassword: z.string().min(1).max(200),
   newPassword: passwordStrengthSchema,
 })
 
